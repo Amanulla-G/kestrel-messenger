@@ -1,0 +1,418 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidJwk(jwk) {
+      return jwk is map
+        && jwk.keys().hasAll(['kty', 'crv', 'x', 'y'])
+        && jwk.keys().hasOnly(['kty', 'crv', 'x', 'y', 'ext', 'key_ops'])
+        && jwk.kty is string && jwk.kty.size() >= 1 && jwk.kty.size() <= 16
+        && jwk.crv is string && jwk.crv.size() >= 1 && jwk.crv.size() <= 16
+        && jwk.x is string && jwk.x.size() >= 10 && jwk.x.size() <= 128
+        && jwk.y is string && jwk.y.size() >= 10 && jwk.y.size() <= 128;
+    }
+
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'about', 'photoURL', 'publicKeyJwk', 'keyFingerprint', 'phoneHash', 'isOnline', 'discoverable', 'lastSeen', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'about', 'photoURL', 'publicKeyJwk', 'keyFingerprint', 'phoneHash', 'isOnline', 'discoverable', 'lastSeen', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.about is string && data.about.size() <= 160
+        && data.photoURL is string && data.photoURL.size() <= 65536
+        && isValidJwk(data.publicKeyJwk)
+        && data.keyFingerprint is string && data.keyFingerprint.size() >= 8 && data.keyFingerprint.size() <= 128
+        && data.phoneHash is string && data.phoneHash.size() <= 128
+        && data.isOnline is bool
+        && data.discoverable is bool
+        && data.lastSeen is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'phoneNumber', 'lowDataMode', 'batterySaver', 'readReceipts', 'notificationsEnabled', 'theme', 'bytesSaved', 'bytesSent', 'bytesReceived', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phoneNumber', 'lowDataMode', 'batterySaver', 'readReceipts', 'notificationsEnabled', 'theme', 'bytesSaved', 'bytesSent', 'bytesReceived', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 254
+        && data.phoneNumber is string && data.phoneNumber.size() <= 32
+        && data.lowDataMode is bool
+        && data.batterySaver is bool
+        && data.readReceipts is bool
+        && data.notificationsEnabled is bool
+        && data.theme in ['system', 'light', 'dark']
+        && data.bytesSaved is number && data.bytesSaved >= 0
+        && data.bytesSent is number && data.bytesSent >= 0
+        && data.bytesReceived is number && data.bytesReceived >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateBackup(data, userId) {
+      return data.keys().hasAll(['uid', 'salt', 'iv', 'ciphertext', 'messageCount', 'backupSizeBytes', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'salt', 'iv', 'ciphertext', 'messageCount', 'backupSizeBytes', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.salt is string && data.salt.size() >= 8 && data.salt.size() <= 64
+        && data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 64
+        && data.ciphertext is string && data.ciphertext.size() >= 16 && data.ciphertext.size() <= 500000
+        && data.messageCount is number && data.messageCount >= 0
+        && data.backupSizeBytes is number && data.backupSizeBytes >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncedContact(data, userId, contactId) {
+      return data.keys().hasAll(['id', 'uid', 'name', 'phoneNumber', 'phoneHash', 'matchedUid', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'phoneNumber', 'phoneHash', 'matchedUid', 'updatedAt'])
+        && data.id == contactId
+        && isValidId(data.id)
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.phoneNumber is string && data.phoneNumber.size() >= 1 && data.phoneNumber.size() <= 32
+        && data.phoneHash is string && data.phoneHash.size() >= 8 && data.phoneHash.size() <= 128
+        && data.matchedUid is string && data.matchedUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUidList(arr) {
+      return arr is list
+        && arr.size() >= 1
+        && arr.size() <= 25
+        && arr[0] is string
+        && isValidId(arr[0]);
+    }
+
+    function isValidChat(data, chatId) {
+      return data.keys().hasAll(['id', 'type', 'name', 'description', 'createdBy', 'memberUids', 'adminUids', 'keyVersion', 'lastMessageType', 'lastMessageSenderId', 'lastMessageCiphertext', 'lastMessageIv', 'lastMessageKeyVersion', 'lastMessageAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'type', 'name', 'description', 'createdBy', 'memberUids', 'adminUids', 'keyVersion', 'lastMessageType', 'lastMessageSenderId', 'lastMessageCiphertext', 'lastMessageIv', 'lastMessageKeyVersion', 'lastMessageAt', 'createdAt', 'updatedAt'])
+        && data.id == chatId
+        && isValidId(data.id)
+        && data.type in ['direct', 'group']
+        && data.name is string && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 240
+        && isValidId(data.createdBy)
+        && isValidUidList(data.memberUids)
+        && isValidUidList(data.adminUids)
+        && data.keyVersion is number && data.keyVersion >= 1 && data.keyVersion <= 10000
+        && data.lastMessageType in ['none', 'text', 'voice', 'video', 'file', 'image', 'app', 'system']
+        && data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128
+        && data.lastMessageCiphertext is string && data.lastMessageCiphertext.size() <= 4096
+        && data.lastMessageIv is string && data.lastMessageIv.size() <= 64
+        && data.lastMessageKeyVersion is number && data.lastMessageKeyVersion >= 0
+        && data.lastMessageAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMember(data, memberUid) {
+      return data.keys().hasAll(['uid', 'role', 'wrappedKeyCiphertext', 'wrappedKeyIv', 'wrappedByUid', 'wrappedByPubKey', 'keyVersion', 'lastDeliveredAt', 'lastReadAt', 'muted', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'wrappedKeyCiphertext', 'wrappedKeyIv', 'wrappedByUid', 'wrappedByPubKey', 'keyVersion', 'lastDeliveredAt', 'lastReadAt', 'muted', 'joinedAt', 'updatedAt'])
+        && data.uid == memberUid
+        && isValidId(data.uid)
+        && data.role in ['admin', 'member']
+        && data.wrappedKeyCiphertext is string && data.wrappedKeyCiphertext.size() >= 8 && data.wrappedKeyCiphertext.size() <= 512
+        && data.wrappedKeyIv is string && data.wrappedKeyIv.size() >= 8 && data.wrappedKeyIv.size() <= 64
+        && isValidId(data.wrappedByUid)
+        && isValidJwk(data.wrappedByPubKey)
+        && data.keyVersion is number && data.keyVersion >= 1 && data.keyVersion <= 10000
+        && data.lastDeliveredAt is timestamp
+        && data.lastReadAt is timestamp
+        && data.muted is bool
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, messageId) {
+      return data.keys().hasAll(['id', 'senderId', 'type', 'ciphertext', 'iv', 'keyVersion', 'attachmentId', 'replyToId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'senderId', 'type', 'ciphertext', 'iv', 'keyVersion', 'attachmentId', 'replyToId', 'createdAt'])
+        && data.id == messageId
+        && isValidId(data.id)
+        && isValidId(data.senderId)
+        && data.type in ['text', 'voice', 'video', 'file', 'image', 'app', 'system']
+        && data.ciphertext is string && data.ciphertext.size() >= 8 && data.ciphertext.size() <= 24000
+        && data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 64
+        && data.keyVersion is number && data.keyVersion >= 1 && data.keyVersion <= 10000
+        && data.attachmentId is string && data.attachmentId.size() <= 128
+        && data.replyToId is string && data.replyToId.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatAttachment(data, attachmentId) {
+      return data.keys().hasAll(['id', 'senderId', 'ciphertext', 'iv', 'keyVersion', 'byteLength', 'createdAt'])
+        && data.keys().hasOnly(['id', 'senderId', 'ciphertext', 'iv', 'keyVersion', 'byteLength', 'createdAt'])
+        && data.id == attachmentId
+        && isValidId(data.id)
+        && isValidId(data.senderId)
+        && data.ciphertext is string && data.ciphertext.size() >= 8 && data.ciphertext.size() <= 900000
+        && data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 64
+        && data.keyVersion is number && data.keyVersion >= 1 && data.keyVersion <= 10000
+        && data.byteLength is number && data.byteLength >= 0 && data.byteLength <= 750000
+        && data.createdAt is timestamp;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Public directory without raw PII
+    match /users_public/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId);
+      allow list: if isVerifiedUser() && existing().discoverable == true;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().lastSeen == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'discoverable', 'phoneHash', 'lastSeen', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'about', 'photoURL', 'phoneHash', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['publicKeyJwk', 'keyFingerprint', 'discoverable', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // Strict PII & Encrypted Backup Isolation
+    match /users/{userId}/private/{docId} {
+      allow get: if isVerifiedUser() && isOwner(userId) && docId in ['info', 'backup'];
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && (
+          (docId == 'info' && isValidUserPrivateInfo(incoming(), userId) && incoming().updatedAt == request.time)
+          || (docId == 'backup' && isValidUserPrivateBackup(incoming(), userId) && incoming().updatedAt == request.time)
+        );
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && (
+          (docId == 'info'
+            && isValidUserPrivateInfo(incoming(), userId)
+            && incoming().uid == existing().uid
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['phoneNumber', 'lowDataMode', 'batterySaver', 'readReceipts', 'notificationsEnabled', 'theme', 'bytesSaved', 'bytesSent', 'bytesReceived', 'updatedAt']))
+          || (docId == 'backup'
+            && isValidUserPrivateBackup(incoming(), userId)
+            && incoming().uid == existing().uid
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['salt', 'iv', 'ciphertext', 'messageCount', 'backupSizeBytes', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isOwner(userId) && docId == 'backup';
+    }
+
+    // Owner-only Synced Phone Contacts
+    match /users/{userId}/contacts/{contactId} {
+      allow get: if isVerifiedUser() && isOwner(userId) && isValidId(contactId);
+      allow list: if isVerifiedUser() && isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(contactId)
+        && isValidSyncedContact(incoming(), userId, contactId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(contactId)
+        && isValidSyncedContact(incoming(), userId, contactId)
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phoneNumber', 'phoneHash', 'matchedUid', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isOwner(userId) && isValidId(contactId);
+    }
+
+    // Encrypted Chats
+    match /chats/{chatId} {
+      allow get: if isVerifiedUser() && isValidId(chatId) && request.auth.uid in existing().memberUids;
+      allow list: if isVerifiedUser() && request.auth.uid in existing().memberUids;
+      allow create: if isVerifiedUser()
+        && isValidId(chatId)
+        && isValidChat(incoming(), chatId)
+        && incoming().createdBy == request.auth.uid
+        && request.auth.uid in incoming().memberUids
+        && request.auth.uid in incoming().adminUids
+        && incoming().keyVersion == 1
+        && incoming().lastMessageType == 'none'
+        && incoming().lastMessageSenderId == ''
+        && incoming().lastMessageCiphertext == ''
+        && incoming().lastMessageIv == ''
+        && incoming().lastMessageKeyVersion == 0
+        && (
+          incoming().type == 'group'
+          || (incoming().memberUids.size() == 2
+            && incoming().adminUids.size() == 2
+            && incoming().adminUids.hasAll(incoming().memberUids))
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastMessageAt == request.time
+        && existsAfter(/databases/$(database)/documents/chats/$(chatId)/members/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidId(chatId)
+        && isValidChat(incoming(), chatId)
+        && incoming().id == existing().id
+        && incoming().type == existing().type
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid in existing().memberUids
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageType', 'lastMessageSenderId', 'lastMessageCiphertext', 'lastMessageIv', 'lastMessageKeyVersion', 'lastMessageAt', 'updatedAt'])
+            && incoming().lastMessageSenderId == request.auth.uid
+            && incoming().lastMessageKeyVersion >= existing().lastMessageKeyVersion
+            && incoming().lastMessageKeyVersion <= existing().keyVersion
+            && incoming().lastMessageAt == request.time)
+          || (existing().type == 'group'
+            && request.auth.uid in existing().adminUids
+            && incoming().keyVersion >= existing().keyVersion
+            && incoming().adminUids.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'memberUids', 'adminUids', 'keyVersion', 'updatedAt']))
+          || (existing().type == 'group'
+            && request.auth.uid in existing().memberUids
+            && !(request.auth.uid in incoming().memberUids)
+            && !(request.auth.uid in incoming().adminUids)
+            && existing().memberUids.size() > 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && (
+              (!(request.auth.uid in existing().adminUids) && incoming().adminUids == existing().adminUids)
+              || (request.auth.uid in existing().adminUids
+                && existing().adminUids.hasAll(incoming().adminUids)
+                && incoming().adminUids.size() == existing().adminUids.size() - 1
+                && incoming().adminUids.size() >= 1)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'adminUids', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      // Subcollection: Chat Members (Master Gate -> parent chat)
+      match /members/{memberUid} {
+        allow get: if isVerifiedUser() && isValidId(chatId) && isValidId(memberUid)
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+        allow list: if isVerifiedUser() && isValidId(chatId)
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+        allow create: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(memberUid)
+          && isValidChatMember(incoming(), memberUid)
+          && incoming().wrappedByUid == request.auth.uid
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (exists(/databases/$(database)/documents/chats/$(chatId))
+              && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.adminUids
+              && memberUid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids)
+            || (!exists(/databases/$(database)/documents/chats/$(chatId))
+              && request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.adminUids
+              && memberUid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.memberUids)
+          );
+        allow update: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(memberUid)
+          && isValidChatMember(incoming(), memberUid)
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.adminUids
+              && incoming().wrappedByUid == request.auth.uid
+              && incoming().keyVersion >= existing().keyVersion
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'wrappedKeyCiphertext', 'wrappedKeyIv', 'wrappedByUid', 'wrappedByPubKey', 'keyVersion', 'updatedAt']))
+            || (memberUid == request.auth.uid
+              && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids
+              && (incoming().lastDeliveredAt == existing().lastDeliveredAt || incoming().lastDeliveredAt == request.time)
+              && (incoming().lastReadAt == existing().lastReadAt || incoming().lastReadAt == request.time)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['lastDeliveredAt', 'lastReadAt', 'muted', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(memberUid)
+          && (
+            memberUid == request.auth.uid
+            || request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.adminUids
+          );
+      }
+
+      // Subcollection: Encrypted Messages (Master Gate -> parent chat)
+      match /messages/{messageId} {
+        allow get: if isVerifiedUser() && isValidId(chatId) && isValidId(messageId)
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+        allow list: if isVerifiedUser() && isValidId(chatId)
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+        allow create: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), messageId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids
+          && incoming().keyVersion <= get(/databases/$(database)/documents/chats/$(chatId)).data.keyVersion;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && existing().senderId == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+      }
+
+      // Subcollection: Encrypted Attachments (Master Gate -> parent chat)
+      match /attachments/{attachmentId} {
+        allow get: if isVerifiedUser() && isValidId(chatId) && isValidId(attachmentId)
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(attachmentId)
+          && isValidChatAttachment(incoming(), attachmentId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids
+          && incoming().keyVersion <= get(/databases/$(database)/documents/chats/$(chatId)).data.keyVersion;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(chatId)
+          && isValidId(attachmentId)
+          && existing().senderId == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberUids;
+      }
+    }
+  }
+}

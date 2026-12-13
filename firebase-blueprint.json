@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public contact directory entry, avatar, tagline, privacy-preserving phone hash, and ECDH P-256 public key bundle without raw PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "about": { "type": "string", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 65536 },
+        "publicKeyJwk": { "type": "object" },
+        "keyFingerprint": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "phoneHash": { "type": "string", "maxLength": 128 },
+        "isOnline": { "type": "boolean" },
+        "discoverable": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "about", "photoURL", "publicKeyJwk", "keyFingerprint", "phoneHash", "isOnline", "discoverable", "lastSeen", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner-only PII, phone number, privacy preferences, battery/data saver settings, and data usage counters.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "phoneNumber": { "type": "string", "maxLength": 32 },
+        "lowDataMode": { "type": "boolean" },
+        "batterySaver": { "type": "boolean" },
+        "readReceipts": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["system", "light", "dark"], "maxLength": 16 },
+        "bytesSaved": { "type": "number" },
+        "bytesSent": { "type": "number" },
+        "bytesReceived": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phoneNumber", "lowDataMode", "batterySaver", "readReceipts", "notificationsEnabled", "theme", "bytesSaved", "bytesSent", "bytesReceived", "updatedAt"]
+    },
+    "UserPrivateBackup": {
+      "title": "UserPrivateBackup",
+      "description": "Password-protected PBKDF2 + AES-256-GCM encrypted cloud backup of identity keys and chat state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salt": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "ciphertext": { "type": "string", "minLength": 16, "maxLength": 500000 },
+        "messageCount": { "type": "number" },
+        "backupSizeBytes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "salt", "iv", "ciphertext", "messageCount", "backupSizeBytes", "updatedAt"]
+    },
+    "SyncedContact": {
+      "title": "SyncedContact",
+      "description": "Owner-only synced contact number entry matched against hashed Kestrel directory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phoneNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "phoneHash": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "matchedUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "name", "phoneNumber", "phoneHash", "matchedUid", "updatedAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Direct or group encrypted conversation metadata and bounded member index.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["direct", "group"], "maxLength": 16 },
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "keyVersion": { "type": "number" },
+        "lastMessageType": { "type": "string", "enum": ["none", "text", "voice", "video", "file", "image", "app", "system"], "maxLength": 16 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageCiphertext": { "type": "string", "maxLength": 4096 },
+        "lastMessageIv": { "type": "string", "maxLength": 64 },
+        "lastMessageKeyVersion": { "type": "number" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "name", "description", "createdBy", "memberUids", "adminUids", "keyVersion", "lastMessageType", "lastMessageSenderId", "lastMessageCiphertext", "lastMessageIv", "lastMessageKeyVersion", "lastMessageAt", "createdAt", "updatedAt"]
+    },
+    "ChatMember": {
+      "title": "ChatMember",
+      "description": "Per-member role, ECDH-wrapped room AES-256-GCM key, and delivery/read receipt watermarks.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "member"], "maxLength": 16 },
+        "wrappedKeyCiphertext": { "type": "string", "minLength": 8, "maxLength": 512 },
+        "wrappedKeyIv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "wrappedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wrappedByPubKey": { "type": "object" },
+        "keyVersion": { "type": "number" },
+        "lastDeliveredAt": { "type": "string", "format": "date-time" },
+        "lastReadAt": { "type": "string", "format": "date-time" },
+        "muted": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "wrappedKeyCiphertext", "wrappedKeyIv", "wrappedByUid", "wrappedByPubKey", "keyVersion", "lastDeliveredAt", "lastReadAt", "muted", "joinedAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "End-to-end encrypted message envelope stored in chat subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["text", "voice", "video", "file", "image", "app", "system"], "maxLength": 16 },
+        "ciphertext": { "type": "string", "minLength": 8, "maxLength": 24000 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "keyVersion": { "type": "number" },
+        "attachmentId": { "type": "string", "maxLength": 128 },
+        "replyToId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "type", "ciphertext", "iv", "keyVersion", "attachmentId", "replyToId", "createdAt"]
+    },
+    "ChatAttachment": {
+      "title": "ChatAttachment",
+      "description": "Encrypted binary attachment payload for voice notes, images, and shared files.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ciphertext": { "type": "string", "minLength": 8, "maxLength": 900000 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "keyVersion": { "type": "number" },
+        "byteLength": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderId", "ciphertext", "iv", "keyVersion", "byteLength", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users_public/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public directory profiles, avatars, taglines, hashed phone index, and ECDH public keys."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII settings (info) and encrypted cloud backup (backup)."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/SyncedContact" },
+      "description": "Owner-only synced phone contacts."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "Direct and group chats."
+    },
+    "/chats/{chatId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/ChatMember" },
+      "description": "Chat membership, roles, wrapped encryption keys, and read/delivery watermarks."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "End-to-end encrypted messages."
+    },
+    "/chats/{chatId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/ChatAttachment" },
+      "description": "End-to-end encrypted voice/image/file binary payloads."
+    }
+  }
+}

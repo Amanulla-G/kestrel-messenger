@@ -1,0 +1,6 @@
+{
+  "name": "Kestrel Messenger",
+  "description": "End-to-end encrypted messaging with voice notes, file sharing, group chats, read receipts, and encrypted cloud backup for Android, iOS, and desktop.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
